@@ -34,7 +34,7 @@ export default function HabitatPage() {
           <p className="text-sm text-gaia-darkText">{error}</p>
           <button
             type="button"
-            onClick={() => void refetch()}
+            onClick={() => refetch().catch(() => {})}
             className="mt-3 min-h-10 rounded-xl border border-gray-100 bg-white px-4 text-xs font-semibold text-gray-600 hover:bg-gray-50"
           >
             Retry

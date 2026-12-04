@@ -29,6 +29,7 @@ export default function EnvironmentProfilesPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [result, setResult] = useState<LoadResult | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [habitatRefreshFailed, setHabitatRefreshFailed] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -49,13 +50,17 @@ export default function EnvironmentProfilesPage() {
 
   const reload = () => setReloadKey((n) => n + 1);
 
+  // A habitat using a changed profile has new effective ranges. A failed
+  // background refresh keeps the old list, so tell the user and offer a retry.
+  function refreshHabitats() {
+    setHabitatRefreshFailed(false);
+    refetchHabitats().catch(() => setHabitatRefreshFailed(true));
+  }
+
   function handleSaved() {
     setDialog(null);
     reload();
-    // A habitat using this profile now has new effective ranges. A failed
-    // background refresh keeps the current list; the dashboard's next load
-    // (or the header Retry) picks the change up.
-    refetchHabitats().catch(() => {});
+    refreshHabitats();
   }
 
   return (
@@ -77,6 +82,20 @@ export default function EnvironmentProfilesPage() {
           + New Profile
         </button>
       </div>
+
+      {habitatRefreshFailed && (
+        <div
+          role="alert"
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-2xl border border-gaia-alert-critical/30 bg-white p-4"
+        >
+          <p className="text-sm text-gaia-alert-critical">
+            Your change was saved, but your habitats&apos; ranges could not be refreshed. The dashboard may show the old ranges.
+          </p>
+          <button type="button" onClick={refreshHabitats} className={`self-start sm:self-auto ${secondaryButtonClass}`}>
+            Retry
+          </button>
+        </div>
+      )}
 
       {isInitialLoad && (
         <div className={gridClass} role="status">

@@ -2,7 +2,7 @@ import type { EnvironmentProfile } from "@/lib/api/environmentProfileClient";
 import { METRICS } from "@/lib/schemas/environmentProfile";
 import { findRange } from "@/lib/telemetry/bands";
 import { METRIC_INFO, formatIdealWindow } from "@/lib/telemetry/metrics";
-import { secondaryButtonClass } from "./styles";
+import { dangerOutlineButtonClass, secondaryButtonClass } from "./styles";
 
 type Props = {
   profile: EnvironmentProfile;
@@ -59,7 +59,7 @@ export default function ProfileCard({ profile, onEdit, onDelete }: Props) {
           type="button"
           onClick={onDelete}
           aria-label={`Delete ${profile.name}`}
-          className={`flex-1 ${secondaryButtonClass} text-gaia-alert-critical`}
+          className={`flex-1 ${dangerOutlineButtonClass}`}
         >
           Delete
         </button>

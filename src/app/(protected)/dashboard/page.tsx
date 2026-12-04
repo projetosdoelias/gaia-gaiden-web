@@ -33,11 +33,11 @@ type LastTelemetryResult = {
 
 /** Card styling per band; thresholds come from the habitat's effective VPD range. */
 const VPD_STATUS_STYLES: Record<BandLabel, { color: string; bg: string }> = {
-  "Too Low": { color: "text-blue-600", bg: "bg-blue-50" },
-  Low: { color: "text-amber-600", bg: "bg-amber-50" },
-  Ideal: { color: "text-emerald-600", bg: "bg-emerald-50" },
-  High: { color: "text-orange-600", bg: "bg-orange-50" },
-  Critical: { color: "text-red-600", bg: "bg-red-50" },
+  "Too Low": { color: "text-blue-600", bg: "bg-blue-50/40 border-blue-100" },
+  Low: { color: "text-amber-600", bg: "bg-amber-50/40 border-amber-100" },
+  Ideal: { color: "text-emerald-600", bg: "bg-emerald-50/40 border-emerald-100" },
+  High: { color: "text-orange-600", bg: "bg-orange-50/40 border-orange-100" },
+  Critical: { color: "text-red-600", bg: "bg-red-50/40 border-red-100" },
 };
 
 function getVpdStatus(vpd: number, range: Thresholds) {
@@ -219,7 +219,7 @@ export default function DashboardPage() {
             </div>
 
             {/* CARD: VPD */}
-            <div className={`bg-white p-6 rounded-2xl shadow-sm border-2 transition-shadow relative overflow-hidden min-h-[140px] hover:shadow-md flex flex-col justify-between ${vpdStatus ? `${vpdStatus.bg}/40` : "border-gray-100"}`}>
+            <div className={`p-6 rounded-2xl shadow-sm border-2 transition-shadow relative overflow-hidden min-h-[140px] hover:shadow-md flex flex-col justify-between ${vpdStatus ? vpdStatus.bg : "bg-white border-gray-100"}`}>
               {vpdStatus && (
                 <div className="absolute top-0 right-0 px-3 py-1 rounded-bl-xl text-[10px] font-bold uppercase tracking-wider bg-white/80 shadow-xs">
                   <span className={vpdStatus.color}>{vpdStatus.label}</span>

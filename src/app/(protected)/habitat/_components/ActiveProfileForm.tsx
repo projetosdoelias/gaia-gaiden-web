@@ -52,6 +52,12 @@ export default function ActiveProfileForm({ habitat, onSaved }: Props) {
   const current = habitat.activeProfileId === null ? NONE : String(habitat.activeProfileId);
   const isSaving = status.kind === "saving";
   const isDirty = selected !== current;
+  // The active profile may be missing from the list (e.g. deleted). Keep it
+  // as an option so the select matches the habitat and "None" can be saved.
+  const activeMissing =
+    profiles.status === "ready" &&
+    current !== NONE &&
+    !profiles.profiles.some((p) => String(p.id) === current);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -130,6 +136,11 @@ export default function ActiveProfileForm({ habitat, onSaved }: Props) {
             className={selectClass}
           >
             <option value={NONE}>None (use defaults)</option>
+            {activeMissing && (
+              <option value={current}>
+                {habitat.activeProfile?.name ?? "Unknown profile"} (unavailable)
+              </option>
+            )}
             {profiles.profiles.map((p) => (
               <option key={p.id} value={String(p.id)}>
                 {p.name}

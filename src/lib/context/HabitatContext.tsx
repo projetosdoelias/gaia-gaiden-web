@@ -109,19 +109,22 @@ export function HabitatProvider({ children }: { children: ReactNode }) {
     }
   }, [applyHabitats, hasHabitats]);
 
-  // Auto-fetch habitats on mount (initial state is already loading/no error)
+  // Auto-fetch habitats on mount (initial state is already loading/no error).
+  // It takes a request id too, so a refetch started meanwhile wins.
   useEffect(() => {
     let cancelled = false;
+    const requestId = ++requestIdRef.current;
+    const isCurrent = () => !cancelled && requestId === requestIdRef.current;
     requestHabitats()
       .then((data) => {
-        if (!cancelled) applyHabitats(data);
+        if (isCurrent()) applyHabitats(data);
       })
       .catch((err: unknown) => {
-        if (cancelled || err instanceof SessionExpiredError) return;
+        if (!isCurrent() || err instanceof SessionExpiredError) return;
         setError(toErrorMessage(err));
       })
       .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        if (isCurrent()) setIsLoading(false);
       });
     return () => {
       cancelled = true;
