@@ -10,7 +10,7 @@ import {
   type PlantFormErrors,
   type UpdatePlantInput,
 } from "@/lib/schemas/plant";
-import Modal from "./Modal";
+import Modal from "@/components/Modal";
 
 type PlantFormModalProps = {
   habitatId: number;

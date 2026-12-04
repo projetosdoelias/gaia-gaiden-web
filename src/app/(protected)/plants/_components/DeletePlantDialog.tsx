@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { apiJson, SessionExpiredError } from "@/lib/api/clientFetch";
 import type { Plant } from "@/lib/api/plantMapper";
-import Modal from "./Modal";
+import Modal from "@/components/Modal";
 
 type DeletePlantDialogProps = {
   habitatId: number;

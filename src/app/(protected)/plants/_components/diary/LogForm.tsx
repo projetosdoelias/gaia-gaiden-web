@@ -12,7 +12,7 @@ import {
   type PlantLogFormErrors,
   type UpdatePlantLogInput,
 } from "@/lib/schemas/plantLog";
-import { errorMessage } from "./errorMessage";
+import { errorMessage } from "@/lib/api/errorMessage";
 import { LOG_TYPES, type LogFormValues } from "./logTypes";
 import {
   fieldErrorClass,

@@ -6,7 +6,7 @@ import type {
   TelemetrySeriesResponse,
 } from "@/lib/api/telemetryClient";
 import { formatBucketTick } from "@/lib/format/date";
-import { VPD_BANDS, type VpdBand, type VpdTone } from "@/lib/telemetry/vpdBands";
+import { toBands, type BandLabel, type BandTone, type Thresholds } from "@/lib/telemetry/bands";
 
 /**
  * Pure chart geometry for the VPD chart: no React, no DOM.
@@ -16,8 +16,14 @@ import { VPD_BANDS, type VpdBand, type VpdTone } from "@/lib/telemetry/vpdBands"
 /** Space around the plot area (px). The right side holds the band labels. */
 export const MARGIN = { top: 12, right: 56, bottom: 28, left: 36 } as const;
 
-/** The y axis always reaches at least this value, so every band stays visible. */
-export const MIN_Y_TOP_KPA = 2;
+/**
+ * Headroom above the range's `highMax`, so the Critical band stays visible
+ * (1.25 × highMax, rounded up to 0.5 kPa).
+ */
+const CRITICAL_HEADROOM = 1.25;
+
+/** Smallest y axis top, so a flat-zero series without a range still has a scale. */
+const MIN_Y_TOP = 0.5;
 
 /** Roughly one x tick per this many pixels. */
 const PX_PER_X_TICK = 80;
@@ -41,8 +47,8 @@ export type PlotPoint = TelemetrySeriesPoint & {
 };
 
 export type PlotBand = {
-  label: VpdBand["label"];
-  tone: VpdTone;
+  label: BandLabel;
+  tone: BandTone;
   y: number;
   height: number;
 };
@@ -97,18 +103,26 @@ function dedupeLabels<T extends { label: string }>(ticks: T[]): T[] {
   return ticks.filter((tick, i) => i === 0 || tick.label !== ticks[i - 1].label);
 }
 
-/** Top of the y axis: the highest `max` rounded up to 0.5 kPa, at least `MIN_Y_TOP_KPA`. */
-export function yTop(points: TelemetrySeriesPoint[]): number {
+const roundUpHalf = (value: number) => Math.ceil(value * 2) / 2;
+
+/**
+ * Top of the y axis: the highest `max`, or the range's `highMax` plus
+ * headroom (whichever is larger), rounded up to 0.5 kPa.
+ */
+export function yTop(points: TelemetrySeriesPoint[], range: Thresholds | null): number {
   const highest = Math.max(0, ...points.map((p) => p.max));
-  return Math.max(MIN_Y_TOP_KPA, Math.ceil(highest * 2) / 2);
+  const bandsTop = range ? range.highMax * CRITICAL_HEADROOM : 0;
+  return Math.max(MIN_Y_TOP, roundUpHalf(highest), roundUpHalf(bandsTop));
 }
 
 /**
  * Builds everything the plot draws, for a chart of `width` × `height` px.
+ * Bands come from the habitat's `range` (none when it is null).
  * Returns null when there is nothing to draw yet (no points or no width).
  */
 export function buildChartModel(
   series: Pick<TelemetrySeriesResponse, "points" | "bucket" | "tz" | "from" | "to">,
+  range: Thresholds | null,
   width: number,
   height: number,
 ): (ChartModel & { timeAt: (px: number) => number }) | null {
@@ -126,7 +140,7 @@ export function buildChartModel(
       Math.max(Date.parse(series.to), ...times),
     ])
     .range([0, innerWidth]);
-  const top = yTop(series.points);
+  const top = yTop(series.points, range);
   const y = scaleLinear().domain([0, top]).range([innerHeight, 0]);
 
   const points: PlotPoint[] = series.points.map((p, i) => ({
@@ -141,10 +155,14 @@ export function buildChartModel(
     .y((p) => p.y)
     .curve(curveMonotoneX);
 
-  const bands = VPD_BANDS.filter((band) => band.min < top).map((band) => {
-    const bandTop = y(Math.min(band.max, top));
-    return { label: band.label, tone: band.tone, y: bandTop, height: y(band.min) - bandTop };
-  });
+  // Clip each band to the visible [0, top] domain; drop the ones outside it.
+  const bands = (range ? toBands(range) : [])
+    .filter((band) => band.min < top && band.max > 0)
+    .map((band) => {
+      const bandTop = y(Math.min(band.max, top));
+      const bandBottom = y(Math.max(band.min, 0));
+      return { label: band.label, tone: band.tone, y: bandTop, height: bandBottom - bandTop };
+    });
 
   // Daily charts never ask for more ticks than days, so d3 stays on
   // midnight-aligned intervals (1 day, 2 days, 1 week…) instead of 12h steps.

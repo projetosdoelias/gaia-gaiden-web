@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { ApiError, apiJson, SessionExpiredError } from "@/lib/api/clientFetch";
+import type { EffectiveRange } from "@/lib/api/environmentProfileClient";
 import type { TelemetrySeriesResponse } from "@/lib/api/telemetryClient";
 import { SERIES_RANGES, timeZoneSchema, type SeriesRange } from "@/lib/schemas/telemetry";
+import { DefaultRangesHint } from "./DefaultRangesHint";
 import { CHART_HEIGHT, VpdChartPlot } from "./VpdChartPlot";
 import { VpdChartTable } from "./VpdChartTable";
 
@@ -33,12 +35,14 @@ function errorMessage(err: unknown): string {
 
 type Props = {
   habitatId: number;
+  /** The habitat's effective VPD range (bands); null draws none. */
+  vpdRange: EffectiveRange | null;
   /** Bump to refetch (e.g. the dashboard's Refresh button). */
   refreshKey?: number;
 };
 
 /** VPD history card: range selector, fetching and loading/empty/error states. */
-export function VpdChart({ habitatId, refreshKey = 0 }: Props) {
+export function VpdChart({ habitatId, vpdRange, refreshKey = 0 }: Props) {
   const [range, setRange] = useState<SeriesRange>("24h");
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
@@ -76,6 +80,7 @@ export function VpdChart({ habitatId, refreshKey = 0 }: Props) {
           <p className="text-xs text-gaia-darkText/60">
             {data ? `Average per ${data.bucket}, ${period} (kPa)` : `Average VPD, ${period} (kPa)`}
           </p>
+          {vpdRange?.source === "default" && <DefaultRangesHint />}
         </div>
         <div role="group" aria-label="Time range" className="flex self-start rounded-lg bg-gaia-bg p-1 text-xs font-medium text-gaia-darkText/70 sm:self-auto">
           {SERIES_RANGES.map((option) => (
@@ -123,7 +128,7 @@ export function VpdChart({ habitatId, refreshKey = 0 }: Props) {
       {data && data.points.length > 0 && (
         <>
           {/* Remount per result so a hovered index never points into new data. */}
-          <VpdChartPlot key={key} series={data} label={`Average VPD per ${data.bucket}, ${period}`} />
+          <VpdChartPlot key={key} series={data} range={vpdRange} label={`Average VPD per ${data.bucket}, ${period}`} />
           <VpdChartTable series={data} />
         </>
       )}

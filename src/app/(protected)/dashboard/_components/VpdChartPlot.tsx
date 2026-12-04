@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { TelemetrySeriesResponse } from "@/lib/api/telemetryClient";
-import type { VpdTone } from "@/lib/telemetry/vpdBands";
+import type { BandTone, Thresholds } from "@/lib/telemetry/bands";
 import { useElementWidth } from "./useElementWidth";
 import { MARGIN, buildChartModel, nearestIndex } from "./vpdChartModel";
 import { TOOLTIP_WIDTH, VpdChartTooltip } from "./VpdChartTooltip";
@@ -10,19 +10,27 @@ import { TOOLTIP_WIDTH, VpdChartTooltip } from "./VpdChartTooltip";
 export const CHART_HEIGHT = 256;
 
 /** Static class names so Tailwind can see them. */
-const BAND_FILL: Record<VpdTone, string> = {
+const BAND_FILL: Record<BandTone, string> = {
   critical: "fill-gaia-alert-critical/10",
   warning: "fill-gaia-alert-warning/10",
   ideal: "fill-gaia-alert-success/15",
 };
 
-type Props = { series: TelemetrySeriesResponse; label: string };
+type Props = {
+  series: TelemetrySeriesResponse;
+  /** Habitat's VPD range for the bands; null draws no bands. */
+  range: Thresholds | null;
+  label: string;
+};
 
 /** The SVG chart: bands, axes, line, points, crosshair and tooltip. */
-export function VpdChartPlot({ series, label }: Props) {
+export function VpdChartPlot({ series, range, label }: Props) {
   const [ref, width] = useElementWidth<HTMLDivElement>();
   const [active, setActive] = useState<number | null>(null);
-  const model = useMemo(() => buildChartModel(series, width, CHART_HEIGHT), [series, width]);
+  const model = useMemo(
+    () => buildChartModel(series, range, width, CHART_HEIGHT),
+    [series, range, width],
+  );
 
   const point = model && active !== null ? model.points[active] : undefined;
 

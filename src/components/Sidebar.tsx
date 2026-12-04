@@ -71,16 +71,23 @@ export default function Sidebar() {
           >
             <span>🌿 Telemetry</span>
           </Link>
-        </nav>
-
-        {/* Configurações no final da barra */}
-        <div className="p-4 border-t border-white/10">
           <Link
-            href="/configuracoes"
+            href="/habitat"
             onClick={close}
             className="flex items-center space-x-3 px-4 py-3 rounded-xl hover:bg-white/5 text-gray-300 hover:text-white transition-all"
           >
-            <span>🛠️ Configurações</span>
+            <span>🏠 Habitat</span>
+          </Link>
+        </nav>
+
+        {/* Settings at the bottom of the bar */}
+        <div className="p-4 border-t border-white/10">
+          <Link
+            href="/settings/environment-profiles"
+            onClick={close}
+            className="flex items-center space-x-3 px-4 py-3 rounded-xl hover:bg-white/5 text-gray-300 hover:text-white transition-all"
+          >
+            <span>⚙️ Settings</span>
           </Link>
         </div>
       </aside>

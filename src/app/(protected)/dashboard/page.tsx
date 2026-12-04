@@ -3,7 +3,8 @@
 import { useEffect, useState, useCallback } from "react";
 import { useHabitat } from "@/lib/context/HabitatContext";
 import { apiJson, SessionExpiredError } from "@/lib/api/clientFetch";
-import { getVpdBand, type VpdBand } from "@/lib/telemetry/vpdBands";
+import { findRange, getBand, type BandLabel, type Thresholds } from "@/lib/telemetry/bands";
+import { DefaultRangesHint } from "./_components/DefaultRangesHint";
 import { VpdChart } from "./_components/VpdChart";
 
 type TelemetryEntry = {
@@ -30,8 +31,8 @@ type LastTelemetryResult = {
   error: string | null;
 };
 
-/** Card styling per band; thresholds and labels come from `VPD_BANDS`. */
-const VPD_STATUS_STYLES: Record<VpdBand["label"], { color: string; bg: string }> = {
+/** Card styling per band; thresholds come from the habitat's effective VPD range. */
+const VPD_STATUS_STYLES: Record<BandLabel, { color: string; bg: string }> = {
   "Too Low": { color: "text-blue-600", bg: "bg-blue-50" },
   Low: { color: "text-amber-600", bg: "bg-amber-50" },
   Ideal: { color: "text-emerald-600", bg: "bg-emerald-50" },
@@ -39,8 +40,8 @@ const VPD_STATUS_STYLES: Record<VpdBand["label"], { color: string; bg: string }>
   Critical: { color: "text-red-600", bg: "bg-red-50" },
 };
 
-function getVpdStatus(vpd: number) {
-  const { label } = getVpdBand(vpd);
+function getVpdStatus(vpd: number, range: Thresholds) {
+  const { label } = getBand(vpd, range);
   return { label, ...VPD_STATUS_STYLES[label] };
 }
 
@@ -62,6 +63,7 @@ export default function DashboardPage() {
   const [result, setResult] = useState<LastTelemetryResult | null>(null);
 
   const selectedHabitat = habitats.find((h) => h.id === selectedHabitatId);
+  const vpdRange = findRange(selectedHabitat?.effectiveRanges, "VPD");
 
   // Loading is derived: the stored result belongs to an older request.
   const requestKey = `${selectedHabitatId}|${refreshCount}`;
@@ -94,6 +96,7 @@ export default function DashboardPage() {
   }, [selectedHabitatId, requestKey]);
 
   const habitatName = selectedHabitat?.title ?? "Climate Zone";
+  const vpdStatus = telemetry && vpdRange ? getVpdStatus(telemetry.vpd, vpdRange) : null;
 
   return (
     <div className="space-y-6 animate-fade-in pb-12">
@@ -216,10 +219,12 @@ export default function DashboardPage() {
             </div>
 
             {/* CARD: VPD */}
-            <div className={`bg-white p-6 rounded-2xl shadow-sm border-2 transition-shadow relative overflow-hidden min-h-[140px] hover:shadow-md flex flex-col justify-between ${getVpdStatus(telemetry.vpd).bg}/40`}>
-              <div className="absolute top-0 right-0 px-3 py-1 rounded-bl-xl text-[10px] font-bold uppercase tracking-wider bg-white/80 shadow-xs">
-                <span className={getVpdStatus(telemetry.vpd).color}>{getVpdStatus(telemetry.vpd).label}</span>
-              </div>
+            <div className={`bg-white p-6 rounded-2xl shadow-sm border-2 transition-shadow relative overflow-hidden min-h-[140px] hover:shadow-md flex flex-col justify-between ${vpdStatus ? `${vpdStatus.bg}/40` : "border-gray-100"}`}>
+              {vpdStatus && (
+                <div className="absolute top-0 right-0 px-3 py-1 rounded-bl-xl text-[10px] font-bold uppercase tracking-wider bg-white/80 shadow-xs">
+                  <span className={vpdStatus.color}>{vpdStatus.label}</span>
+                </div>
+              )}
               <div>
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-gaia-darkText/50 uppercase tracking-wider">Vapor Pressure Deficit</span>
@@ -229,6 +234,7 @@ export default function DashboardPage() {
                   <span className="text-4xl font-extrabold text-gaia-greenDeep tracking-tight">{telemetry.vpd.toFixed(2)}</span>
                   <span className="text-lg text-gaia-darkText/60 font-semibold">kPa</span>
                 </div>
+                {vpdRange?.source === "default" && <DefaultRangesHint />}
               </div>
               <span className="text-[10px] text-gray-400 font-medium tracking-wide">
                 Last updated: {lastFetched ? formatTimestamp(lastFetched.toISOString()) : "—"}
@@ -240,7 +246,7 @@ export default function DashboardPage() {
 
       {/* VPD HISTORY */}
       {selectedHabitatId !== null && !habitatsLoading && (
-        <VpdChart habitatId={selectedHabitatId} refreshKey={refreshCount} />
+        <VpdChart habitatId={selectedHabitatId} vpdRange={vpdRange} refreshKey={refreshCount} />
       )}
     </div>
   );

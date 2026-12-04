@@ -1,3 +1,7 @@
+import type {
+  EffectiveRange,
+  EnvironmentProfileSummary,
+} from "./environmentProfileClient";
 import { httpClient } from "./httpClient";
 
 export type Habitat = {
@@ -5,6 +9,10 @@ export type Habitat = {
   title: string;
   description: string | null;
   userId: number;
+  activeProfileId: number | null;
+  activeProfile: EnvironmentProfileSummary | null;
+  /** One entry per metric, already merged by the backend (profile or default). */
+  effectiveRanges: EffectiveRange[];
   createdAt: string;
   updatedAt: string;
 };
@@ -27,5 +35,20 @@ export const habitatClient = {
         Authorization: `Bearer ${token}`,
       },
     })) as Habitat[];
+  },
+
+  /** Sets (or clears, with `null`) the habitat's active profile. */
+  async setActiveProfile(
+    token: string,
+    habitatId: number,
+    profileId: number | null,
+  ): Promise<Habitat> {
+    return (await httpClient(`/habitat/${habitatId}/active-profile`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ profileId }),
+    })) as Habitat;
   },
 };
