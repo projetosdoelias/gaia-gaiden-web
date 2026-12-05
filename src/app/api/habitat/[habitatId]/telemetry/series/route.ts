@@ -2,15 +2,16 @@ import { NextResponse } from "next/server";
 import { telemetryClient } from "@/lib/api/telemetryClient";
 import { withSession } from "@/lib/api/withSession";
 import { idParamSchema } from "@/lib/schemas/plant";
-import { rangeToWindow, seriesQuerySchema } from "@/lib/schemas/telemetry";
+import { rangeToBucket, rangeToWindow, seriesQuerySchema } from "@/lib/schemas/telemetry";
 
 type Ctx = RouteContext<"/api/habitat/[habitatId]/telemetry/series">;
 
 /**
- * GET /api/habitat/:habitatId/telemetry/series?range=24h|7d|30d&tz=<IANA>
+ * GET /api/habitat/:habitatId/telemetry/series?range=24h|7d|30d&metric=vpd|temperature|humidity&tz=<IANA>
  *
  * Forwards to NestJS GET /habitat/:habitatId/telemetry/series. The preset is
- * turned into `from`/`to`; the bucket is left to the backend (auto-selected).
+ * turned into `from`/`to` and a bucket (`hour` for 24h/7d; unset for 30d, so
+ * the backend picks `day`).
  * Zod errors → 400 "Validation failed"; backend errors keep their status
  * (both mapped by `withSession`).
  */
@@ -25,13 +26,15 @@ export const GET = withSession<Ctx>(
       );
     }
 
-    const { range, tz } = seriesQuerySchema.parse(
+    const { range, metric, tz } = seriesQuerySchema.parse(
       Object.fromEntries(new URL(request.url).searchParams),
     );
 
+    const bucket = rangeToBucket(range);
     const series = await telemetryClient.getSeries(token, habitatId.data, {
       ...rangeToWindow(range),
-      metric: "vpd",
+      ...(bucket && { bucket }),
+      metric,
       tz,
     });
     return NextResponse.json(series);

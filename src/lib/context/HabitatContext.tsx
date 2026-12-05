@@ -6,18 +6,13 @@ import {
   useState,
   useEffect,
   useCallback,
+  useRef,
   type ReactNode,
 } from "react";
 import { apiJson, SessionExpiredError } from "@/lib/api/clientFetch";
+import type { Habitat } from "@/lib/api/habitatClient";
 
-export type Habitat = {
-  id: number;
-  title: string;
-  description: string | null;
-  userId: number;
-  createdAt: string;
-  updatedAt: string;
-};
+export type { Habitat };
 
 type HabitatContextValue = {
   /** List of habitats for the logged-in user */
@@ -30,7 +25,11 @@ type HabitatContextValue = {
   isLoading: boolean;
   /** Error message if fetching failed */
   error: string | null;
-  /** Refetch habitats from the API */
+  /**
+   * Refetch habitats from the API. Once a list is loaded this is a background
+   * refresh: `isLoading` stays false, the current list stays visible, and a
+   * failure rejects the promise instead of setting `error`.
+   */
   refetch: () => Promise<void>;
 };
 
@@ -80,33 +79,52 @@ export function HabitatProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const hasHabitats = habitats.length > 0;
+  // Only the latest refetch may apply its result (saves can overlap).
+  const requestIdRef = useRef(0);
+
   const fetchHabitats = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+    const requestId = ++requestIdRef.current;
+    const isLatest = () => requestId === requestIdRef.current;
+
+    // Background refresh when a list is already shown, so pages (and the
+    // dashboard chart) don't unmount while e.g. a new active profile loads.
+    const background = hasHabitats;
+    if (!background) {
+      setIsLoading(true);
+      setError(null);
+    }
     try {
-      applyHabitats(await requestHabitats());
+      const data = await requestHabitats();
+      if (isLatest()) applyHabitats(data);
     } catch (err) {
       // Session end is already redirecting to /login: no error flash.
-      if (err instanceof SessionExpiredError) return;
+      if (err instanceof SessionExpiredError || !isLatest()) return;
+      // Keep the current list on a failed background refresh; the caller
+      // decides how to tell the user.
+      if (background) throw err;
       setError(toErrorMessage(err));
     } finally {
-      setIsLoading(false);
+      if (isLatest()) setIsLoading(false);
     }
-  }, [applyHabitats]);
+  }, [applyHabitats, hasHabitats]);
 
-  // Auto-fetch habitats on mount (initial state is already loading/no error)
+  // Auto-fetch habitats on mount (initial state is already loading/no error).
+  // It takes a request id too, so a refetch started meanwhile wins.
   useEffect(() => {
     let cancelled = false;
+    const requestId = ++requestIdRef.current;
+    const isCurrent = () => !cancelled && requestId === requestIdRef.current;
     requestHabitats()
       .then((data) => {
-        if (!cancelled) applyHabitats(data);
+        if (isCurrent()) applyHabitats(data);
       })
       .catch((err: unknown) => {
-        if (cancelled || err instanceof SessionExpiredError) return;
+        if (!isCurrent() || err instanceof SessionExpiredError) return;
         setError(toErrorMessage(err));
       })
       .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        if (isCurrent()) setIsLoading(false);
       });
     return () => {
       cancelled = true;

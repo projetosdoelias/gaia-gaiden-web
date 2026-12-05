@@ -42,7 +42,7 @@ export default function TelemetryPage() {
           <p className="text-sm text-gaia-alert-critical">{error}</p>
           <button
             type="button"
-            onClick={() => void refetch()}
+            onClick={() => refetch().catch(() => {})}
             className="bg-white border border-gray-100 text-gray-600 hover:bg-gray-50 rounded-xl px-4 py-2 text-sm"
           >
             Retry

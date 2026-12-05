@@ -1,23 +1,25 @@
 import { scaleLinear, scaleTime } from "d3-scale";
-import { curveMonotoneX, line } from "d3-shape";
+import { area, curveMonotoneX, line } from "d3-shape";
 import type {
   TelemetryBucket,
   TelemetrySeriesPoint,
   TelemetrySeriesResponse,
 } from "@/lib/api/telemetryClient";
 import { formatBucketTick } from "@/lib/format/date";
-import { VPD_BANDS, type VpdBand, type VpdTone } from "@/lib/telemetry/vpdBands";
+import type { Metric } from "@/lib/schemas/environmentProfile";
+import { toBands, type BandLabel, type BandTone, type Thresholds } from "@/lib/telemetry/bands";
+import { yDomain } from "./metricChartDomain";
 
 /**
- * Pure chart geometry for the VPD chart: no React, no DOM.
+ * Pure chart geometry for the metric charts: no React, no DOM.
  * The components only render what `buildChartModel` returns.
  */
 
 /** Space around the plot area (px). The right side holds the band labels. */
 export const MARGIN = { top: 12, right: 56, bottom: 28, left: 36 } as const;
 
-/** The y axis always reaches at least this value, so every band stays visible. */
-export const MIN_Y_TOP_KPA = 2;
+/** Y ticks to ask d3 for (compact charts). */
+const Y_TICK_COUNT = 4;
 
 /** Roughly one x tick per this many pixels. */
 const PX_PER_X_TICK = 80;
@@ -37,12 +39,15 @@ export type PlotPoint = TelemetrySeriesPoint & {
   /** bucketStart as epoch ms. */
   time: number;
   x: number;
+  /** y of the average. */
   y: number;
+  yMin: number;
+  yMax: number;
 };
 
 export type PlotBand = {
-  label: VpdBand["label"];
-  tone: VpdTone;
+  label: BandLabel;
+  tone: BandTone;
   y: number;
   height: number;
 };
@@ -53,6 +58,8 @@ export type ChartModel = {
   points: PlotPoint[];
   /** SVG path per connected run of points (split at data gaps). */
   segments: string[];
+  /** SVG min–max area per connected run (same runs as `segments`). */
+  areas: string[];
   bands: PlotBand[];
   xTicks: { x: number; label: string }[];
   yTicks: { y: number; label: string }[];
@@ -97,18 +104,31 @@ function dedupeLabels<T extends { label: string }>(ticks: T[]): T[] {
   return ticks.filter((tick, i) => i === 0 || tick.label !== ticks[i - 1].label);
 }
 
-/** Top of the y axis: the highest `max` rounded up to 0.5 kPa, at least `MIN_Y_TOP_KPA`. */
-export function yTop(points: TelemetrySeriesPoint[]): number {
-  const highest = Math.max(0, ...points.map((p) => p.max));
-  return Math.max(MIN_Y_TOP_KPA, Math.ceil(highest * 2) / 2);
+/**
+ * Display-only summary of the period: the latest bucket's average, the
+ * lowest `min` and the highest `max`. Null when there are no points.
+ */
+export function seriesStats(
+  points: TelemetrySeriesPoint[],
+): { now: number; min: number; max: number } | null {
+  if (points.length === 0) return null;
+  return {
+    now: points[points.length - 1].avg,
+    min: Math.min(...points.map((p) => p.min)),
+    max: Math.max(...points.map((p) => p.max)),
+  };
 }
 
 /**
- * Builds everything the plot draws, for a chart of `width` × `height` px.
+ * Builds everything the plot draws for `metric`, for a chart of
+ * `width` × `height` px. Bands come from the habitat's `range` for that
+ * metric (none when it is null).
  * Returns null when there is nothing to draw yet (no points or no width).
  */
 export function buildChartModel(
   series: Pick<TelemetrySeriesResponse, "points" | "bucket" | "tz" | "from" | "to">,
+  metric: Metric,
+  range: Thresholds | null,
   width: number,
   height: number,
 ): (ChartModel & { timeAt: (px: number) => number }) | null {
@@ -126,28 +146,41 @@ export function buildChartModel(
       Math.max(Date.parse(series.to), ...times),
     ])
     .range([0, innerWidth]);
-  const top = yTop(series.points);
-  const y = scaleLinear().domain([0, top]).range([innerHeight, 0]);
+  const [bottom, top] = yDomain(metric, series.points, range);
+  const y = scaleLinear().domain([bottom, top]).range([innerHeight, 0]);
 
   const points: PlotPoint[] = series.points.map((p, i) => ({
     ...p,
     time: times[i],
     x: x(times[i]),
     y: y(p.avg),
+    yMin: y(p.min),
+    yMax: y(p.max),
   }));
 
   const path = line<PlotPoint>()
     .x((p) => p.x)
     .y((p) => p.y)
     .curve(curveMonotoneX);
+  const spread = area<PlotPoint>()
+    .x((p) => p.x)
+    .y0((p) => p.yMin)
+    .y1((p) => p.yMax)
+    .curve(curveMonotoneX);
+  const runs = splitAtGaps(points, series.bucket);
 
-  const bands = VPD_BANDS.filter((band) => band.min < top).map((band) => {
-    const bandTop = y(Math.min(band.max, top));
-    return { label: band.label, tone: band.tone, y: bandTop, height: y(band.min) - bandTop };
-  });
+  // Clip each band to the visible [bottom, top] domain; drop the ones outside it.
+  const bands = (range ? toBands(range) : [])
+    .filter((band) => band.min < top && band.max > bottom)
+    .map((band) => {
+      const bandTop = y(Math.min(band.max, top));
+      const bandBottom = y(Math.max(band.min, bottom));
+      return { label: band.label, tone: band.tone, y: bandTop, height: bandBottom - bandTop };
+    });
 
   // Daily charts never ask for more ticks than days, so d3 stays on
   // midnight-aligned intervals (1 day, 2 days, 1 week…) instead of 12h steps.
+  const formatYTick = y.tickFormat(Y_TICK_COUNT);
   const [start, end] = x.domain();
   const dayCount = Math.ceil((end.getTime() - start.getTime()) / BUCKET_MS.day);
   let tickCount = Math.max(2, Math.floor(innerWidth / PX_PER_X_TICK));
@@ -157,7 +190,8 @@ export function buildChartModel(
     innerWidth,
     innerHeight,
     points,
-    segments: splitAtGaps(points, series.bucket).map((run) => path(run) ?? ""),
+    segments: runs.map((run) => path(run) ?? ""),
+    areas: runs.map((run) => spread(run) ?? ""),
     bands,
     xTicks: dedupeLabels(
       x.ticks(tickCount).map((tick) => ({
@@ -165,7 +199,8 @@ export function buildChartModel(
         label: formatBucketTick(tick, series.bucket, series.tz),
       })),
     ),
-    yTicks: y.ticks(5).map((tick) => ({ y: y(tick), label: tick.toFixed(1) })),
+    // d3 picks the precision from the tick step (0.5 → "1.5", 5 → "25").
+    yTicks: y.ticks(Y_TICK_COUNT).map((tick) => ({ y: y(tick), label: formatYTick(tick) })),
     timeAt: (px) => x.invert(px).getTime(),
   };
 }

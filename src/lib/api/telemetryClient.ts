@@ -21,7 +21,7 @@ export type CreateTelemetryPayload = {
 export type TelemetryBucket = "hour" | "day";
 
 /** Metrics the backend can aggregate (backend `TelemetryMetric`). */
-export type TelemetryMetric = "vpd";
+export type TelemetryMetric = "vpd" | "temperature" | "humidity";
 
 /** Query accepted by GET /habitat/:habitatId/telemetry/series. */
 export type TelemetrySeriesQuery = {

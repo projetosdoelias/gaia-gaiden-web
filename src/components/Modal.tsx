@@ -8,11 +8,18 @@ type ModalProps = {
   onClose: () => void;
   /** While true, Escape does not close the dialog (request in flight). */
   isBusy?: boolean;
+  /** Panel width: `md` (default) for simple forms, `lg` for wide grids. */
+  size?: "md" | "lg";
   children: ReactNode;
 };
 
+const SIZE_CLASS: Record<NonNullable<ModalProps["size"]>, string> = {
+  md: "max-w-md",
+  lg: "max-w-2xl",
+};
+
 /**
- * Accessible dialog shell shared by the plant dialogs.
+ * Accessible dialog shell shared by the app's dialogs.
  * - role="dialog", aria-modal, aria-labelledby
  * - Escape closes it
  * - focuses `[data-autofocus]` (or the first focusable element) on open
@@ -22,6 +29,7 @@ export default function Modal({
   labelledBy,
   onClose,
   isBusy = false,
+  size = "md",
   children,
 }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -44,7 +52,10 @@ export default function Modal({
       panel?.querySelector<HTMLElement>("[data-autofocus]") ??
       panel?.querySelector<HTMLElement>(
         "input, textarea, select, button, [href]",
-      );
+      ) ??
+      // Nothing focusable yet (e.g. a loading skeleton): focus the panel so
+      // focus never stays behind the modal.
+      panel;
     target?.focus();
 
     function handleKeyDown(e: KeyboardEvent) {
@@ -60,7 +71,10 @@ export default function Modal({
             'input, textarea, select, button, [href], [tabindex]:not([tabindex="-1"])',
           ),
         ).filter((el) => !el.hasAttribute("disabled"));
-        if (focusables.length === 0) return;
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
         const active = document.activeElement;
@@ -88,7 +102,8 @@ export default function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        className="bg-white rounded-2xl shadow-lg border border-gray-100 w-full max-w-md mx-4 p-6 space-y-4 max-h-[90dvh] overflow-y-auto"
+        tabIndex={-1}
+        className={`bg-white rounded-2xl shadow-lg border border-gray-100 w-full ${SIZE_CLASS[size]} mx-4 p-6 space-y-4 max-h-[90dvh] overflow-y-auto focus:outline-none`}
       >
         {children}
       </div>

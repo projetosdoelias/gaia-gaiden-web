@@ -153,7 +153,7 @@ export default function PlantDetailPage({
         </p>
         <button
           type="button"
-          onClick={() => void refetchHabitats()}
+          onClick={() => refetchHabitats().catch(() => {})}
           className="text-sm px-4 py-2 rounded-xl bg-white border border-gray-100 text-gray-600 hover:bg-gray-50 transition-all focus:outline-none focus:ring-2 focus:ring-gaia-greenMint"
         >
           Retry

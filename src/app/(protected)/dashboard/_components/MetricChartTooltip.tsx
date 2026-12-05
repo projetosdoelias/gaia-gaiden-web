@@ -1,11 +1,14 @@
 import type { TelemetryBucket } from "@/lib/api/telemetryClient";
 import { formatBucketLabel } from "@/lib/format/date";
-import type { PlotPoint } from "./vpdChartModel";
+import type { Metric } from "@/lib/schemas/environmentProfile";
+import { METRIC_INFO } from "@/lib/telemetry/metrics";
+import type { PlotPoint } from "./metricChartModel";
 
 /** Tooltip width (px); used to keep the box inside the chart. */
 export const TOOLTIP_WIDTH = 160;
 
 type Props = {
+  metric: Metric;
   point: PlotPoint;
   bucket: TelemetryBucket;
   timeZone: string;
@@ -14,10 +17,12 @@ type Props = {
 };
 
 /** Hover/focus details for one bucket: avg, min, max and reading count. */
-export function VpdChartTooltip({ point, bucket, timeZone, left }: Props) {
+export function MetricChartTooltip({ metric, point, bucket, timeZone, left }: Props) {
+  const { unit, decimals } = METRIC_INFO[metric];
+  const format = (value: number) => `${value.toFixed(decimals)} ${unit}`;
   return (
     <div
-      className="pointer-events-none absolute top-2 z-10 rounded-xl border border-gray-100 bg-white p-3 text-xs shadow-md"
+      className="pointer-events-none absolute top-1 z-10 rounded-xl border border-gray-100 bg-white p-3 text-xs shadow-md"
       style={{ left, width: TOOLTIP_WIDTH }}
       aria-hidden="true"
     >
@@ -26,11 +31,11 @@ export function VpdChartTooltip({ point, bucket, timeZone, left }: Props) {
       </p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-gaia-darkText/80">
         <dt>Average</dt>
-        <dd className="text-right font-semibold text-gaia-darkText">{point.avg.toFixed(2)} kPa</dd>
+        <dd className="text-right font-semibold text-gaia-darkText">{format(point.avg)}</dd>
         <dt>Min</dt>
-        <dd className="text-right">{point.min.toFixed(2)} kPa</dd>
+        <dd className="text-right">{format(point.min)}</dd>
         <dt>Max</dt>
-        <dd className="text-right">{point.max.toFixed(2)} kPa</dd>
+        <dd className="text-right">{format(point.max)}</dd>
         <dt>Readings</dt>
         <dd className="text-right">{point.count}</dd>
       </dl>

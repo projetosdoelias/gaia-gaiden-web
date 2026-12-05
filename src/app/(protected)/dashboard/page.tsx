@@ -3,8 +3,9 @@
 import { useEffect, useState, useCallback } from "react";
 import { useHabitat } from "@/lib/context/HabitatContext";
 import { apiJson, SessionExpiredError } from "@/lib/api/clientFetch";
-import { getVpdBand, type VpdBand } from "@/lib/telemetry/vpdBands";
-import { VpdChart } from "./_components/VpdChart";
+import { findRange } from "@/lib/telemetry/bands";
+import { ClimateHistory } from "./_components/ClimateHistory";
+import { ReadingCard } from "./_components/ReadingCard";
 
 type TelemetryEntry = {
   id: number;
@@ -30,20 +31,6 @@ type LastTelemetryResult = {
   error: string | null;
 };
 
-/** Card styling per band; thresholds and labels come from `VPD_BANDS`. */
-const VPD_STATUS_STYLES: Record<VpdBand["label"], { color: string; bg: string }> = {
-  "Too Low": { color: "text-blue-600", bg: "bg-blue-50" },
-  Low: { color: "text-amber-600", bg: "bg-amber-50" },
-  Ideal: { color: "text-emerald-600", bg: "bg-emerald-50" },
-  High: { color: "text-orange-600", bg: "bg-orange-50" },
-  Critical: { color: "text-red-600", bg: "bg-red-50" },
-};
-
-function getVpdStatus(vpd: number) {
-  const { label } = getVpdBand(vpd);
-  return { label, ...VPD_STATUS_STYLES[label] };
-}
-
 function formatTimestamp(isoString: string): string {
   const date = new Date(isoString);
   return date.toLocaleString("en-US", {
@@ -62,6 +49,7 @@ export default function DashboardPage() {
   const [result, setResult] = useState<LastTelemetryResult | null>(null);
 
   const selectedHabitat = habitats.find((h) => h.id === selectedHabitatId);
+  const ranges = selectedHabitat?.effectiveRanges;
 
   // Loading is derived: the stored result belongs to an older request.
   const requestKey = `${selectedHabitatId}|${refreshCount}`;
@@ -94,6 +82,7 @@ export default function DashboardPage() {
   }, [selectedHabitatId, requestKey]);
 
   const habitatName = selectedHabitat?.title ?? "Climate Zone";
+  const lastUpdated = lastFetched ? formatTimestamp(lastFetched.toISOString()) : "—";
 
   return (
     <div className="space-y-6 animate-fade-in pb-12">
@@ -177,70 +166,18 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* METRICS GRID + CHART */}
+      {/* LATEST READINGS */}
       {telemetry && (
-        <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {/* CARD: Temperature */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between min-h-[140px] hover:shadow-md transition-shadow">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-gaia-darkText/50 uppercase tracking-wider">Ambient Temperature</span>
-                  <span className="text-lg">🌡️</span>
-                </div>
-                <div className="flex items-baseline space-x-1 my-3">
-                  <span className="text-4xl font-extrabold text-gaia-greenDeep tracking-tight">{telemetry.temperature.toFixed(1)}</span>
-                  <span className="text-lg text-gaia-darkText/60 font-semibold">°C</span>
-                </div>
-              </div>
-              <span className="text-[10px] text-gray-400 font-medium tracking-wide">
-                Last updated: {lastFetched ? formatTimestamp(lastFetched.toISOString()) : "—"}
-              </span>
-            </div>
-
-            {/* CARD: Humidity */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-between min-h-[140px] hover:shadow-md transition-shadow">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-gaia-darkText/50 uppercase tracking-wider">Relative Humidity</span>
-                  <span className="text-lg">💧</span>
-                </div>
-                <div className="flex items-baseline space-x-1 my-3">
-                  <span className="text-4xl font-extrabold text-gaia-greenDeep tracking-tight">{Math.round(telemetry.humidity)}</span>
-                  <span className="text-lg text-gaia-darkText/60 font-semibold">%</span>
-                </div>
-              </div>
-              <span className="text-[10px] text-gray-400 font-medium tracking-wide">
-                Last updated: {lastFetched ? formatTimestamp(lastFetched.toISOString()) : "—"}
-              </span>
-            </div>
-
-            {/* CARD: VPD */}
-            <div className={`bg-white p-6 rounded-2xl shadow-sm border-2 transition-shadow relative overflow-hidden min-h-[140px] hover:shadow-md flex flex-col justify-between ${getVpdStatus(telemetry.vpd).bg}/40`}>
-              <div className="absolute top-0 right-0 px-3 py-1 rounded-bl-xl text-[10px] font-bold uppercase tracking-wider bg-white/80 shadow-xs">
-                <span className={getVpdStatus(telemetry.vpd).color}>{getVpdStatus(telemetry.vpd).label}</span>
-              </div>
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-gaia-darkText/50 uppercase tracking-wider">Vapor Pressure Deficit</span>
-                  <span className="text-lg">🌿</span>
-                </div>
-                <div className="flex items-baseline space-x-1 my-3">
-                  <span className="text-4xl font-extrabold text-gaia-greenDeep tracking-tight">{telemetry.vpd.toFixed(2)}</span>
-                  <span className="text-lg text-gaia-darkText/60 font-semibold">kPa</span>
-                </div>
-              </div>
-              <span className="text-[10px] text-gray-400 font-medium tracking-wide">
-                Last updated: {lastFetched ? formatTimestamp(lastFetched.toISOString()) : "—"}
-              </span>
-            </div>
-          </div>
-        </>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <ReadingCard metric="TEMPERATURE" title="Ambient Temperature" icon="🌡️" value={telemetry.temperature} range={findRange(ranges, "TEMPERATURE")} lastUpdated={lastUpdated} />
+          <ReadingCard metric="HUMIDITY" title="Relative Humidity" icon="💧" value={telemetry.humidity} range={findRange(ranges, "HUMIDITY")} lastUpdated={lastUpdated} />
+          <ReadingCard metric="VPD" title="Vapor Pressure Deficit" icon="🌿" value={telemetry.vpd} range={findRange(ranges, "VPD")} lastUpdated={lastUpdated} showDefaultHint />
+        </div>
       )}
 
-      {/* VPD HISTORY */}
+      {/* CLIMATE HISTORY */}
       {selectedHabitatId !== null && !habitatsLoading && (
-        <VpdChart habitatId={selectedHabitatId} refreshKey={refreshCount} />
+        <ClimateHistory habitatId={selectedHabitatId} ranges={ranges} refreshKey={refreshCount} />
       )}
     </div>
   );
